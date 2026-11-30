@@ -4,7 +4,6 @@
 	import { readText, writeText } from '@tauri-apps/plugin-clipboard-manager';
 	import { openUrl } from '@tauri-apps/plugin-opener';
 	import { FitAddon } from '@xterm/addon-fit';
-	import { WebLinksAddon } from '@xterm/addon-web-links';
 	import { Terminal } from '@xterm/xterm';
 	import '@xterm/xterm/css/xterm.css';
 	import { Button } from '$lib/components/ui/button';
@@ -14,6 +13,7 @@
 	import { settings } from '$lib/services/settings.svelte';
 	import { toast } from '$lib/services/toast.svelte';
 	import { debounce } from '$lib/utils';
+	import { createWebLinkProvider } from './links';
 	import { terminalTheme } from './themes';
 
 	interface Props {
@@ -118,7 +118,8 @@
 	}
 
 	function openLink(uri: string): void {
-		openUrl(uri).catch((error) => toast.error(String(error), 'Could not open the link'));
+		const normalized = uri.replace(/^https?:/i, (scheme) => scheme.toLowerCase());
+		openUrl(normalized).catch((error) => toast.error(String(error), 'Could not open the link'));
 	}
 
 	/** Copy on select waits for the mouse button, so a drag copies once, not per selection change. */
@@ -199,11 +200,14 @@
 		term = new Terminal({
 			...options(settings.value.terminal),
 			allowProposedApi: true,
-			macOptionIsMeta: true
+			macOptionIsMeta: true,
+			linkHandler: {
+				activate: (_event, uri) => openLink(uri)
+			}
 		});
 		fit = new FitAddon();
 		term.loadAddon(fit);
-		term.loadAddon(new WebLinksAddon((_event, uri) => openLink(uri)));
+		term.registerLinkProvider(createWebLinkProvider(term, openLink));
 		term.open(host!);
 
 		term.onData(send);
